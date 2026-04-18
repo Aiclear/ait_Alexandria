@@ -1,5 +1,6 @@
 import { PayloadAction } from "@reduxjs/toolkit"
 import { appStateReducer, appStateReducerSingle, initialAppState } from "../../appState"
+import { AutoScrollSpeed } from "../../appStateTypes"
 
 
 const SetMaximized:appStateReducer = (state, action: PayloadAction<boolean>) =>{
@@ -77,6 +78,18 @@ const SetLocalFontsList:appStateReducer = (state, action: PayloadAction<locaFont
   state.state.localSystemFonts = action.payload.fonts
 }
 
+const ToggleAutoScroll:appStateReducerSingle = (state) =>{
+  state.state.autoScroll.active = !state.state.autoScroll.active
+}
+
+const SetAutoScrollActive:appStateReducer = (state, action: PayloadAction<boolean>) =>{
+  state.state.autoScroll.active = action.payload
+}
+
+const SetAutoScrollSpeed:appStateReducer = (state, action: PayloadAction<AutoScrollSpeed>) =>{
+  state.state.autoScroll.speed = action.payload
+}
+
 export const actions = {
   SetMaximized,
   SetSelectedRendition,
@@ -92,6 +105,9 @@ export const actions = {
   ToggleProgressMenu,
   SetFootnoteActive,
   HideFootnote,
-  SetLocalFontsList
+  SetLocalFontsList,
+  ToggleAutoScroll,
+  SetAutoScrollActive,
+  SetAutoScrollSpeed
 }
   

@@ -41,6 +41,10 @@ const initialState: defaultAppState = {
       selectedCFI: "",
       quickbarModal: {visible: false, x:0, y:0},
       noteModal: {visible: false, x:0, y:0}
+    },
+    autoScroll: {
+      active: false,
+      speed: "medium"
     }
   }
 }
@@ -108,6 +112,9 @@ export const {
   SetFootnoteActive,
   HideFootnote,
   SetLocalFontsList,
+  ToggleAutoScroll,
+  SetAutoScrollActive,
+  SetAutoScrollSpeed,
 
   /* Modals */
   MoveQuickbarModal,

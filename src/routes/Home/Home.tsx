@@ -78,23 +78,42 @@ const Shelf = () =>{
 
   const navigate = useNavigate();
 
-  const importBooks = (files: any) =>{
-    let myBooksState = myBooks;
-    files.forEach(async (file:string)=>{
-      
+  const importBooks = async (files: any) =>{
+    const importPromises = files.map(async (file:string)=>{
       try {
         const response = await importBook(file)
         if(!response){
-          return
+          return null
         }
-        myBooksState = [...myBooksState, response]
-        setBooks(myBooksState)
+        
+        if(selectedGroupId) {
+          await addBookToGroup(selectedGroupId, response.hash)
+        }
+        
+        return response
       } catch (error:any) {
         toast.error(error)
+        return null
       }
+    })
 
-
-
+    const results = await Promise.all(importPromises)
+    const newBooks = results.filter((book): book is BookData => book !== null)
+    
+    if(newBooks.length > 0) {
+      if(selectedGroupId) {
+        toast.success(`Added ${newBooks.length} book(s) to group`)
+      } else {
+        toast.success(`Imported ${newBooks.length} book(s)`)
+      }
+    }
+    
+    getGroups().then((data)=>{
+      setGroups(data)
+    })
+    
+    invoke("get_books").then((data)=>{
+      setBooks((data as BookData[]))
     })
   }
 

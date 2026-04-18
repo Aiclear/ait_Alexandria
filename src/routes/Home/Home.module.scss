@@ -384,6 +384,7 @@ $bottom-bar-width-standard: 650px;
   padding-left:15px;
   margin-top:15px;
   height: $bottom-bar-height-standard;
+  overflow-y: auto;
 }
 
 .sortOption{

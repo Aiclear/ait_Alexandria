@@ -24,11 +24,31 @@ import TitleBarButtons  from '@shared/components/TitleBarButtons';
 
 import QuickbarModal from './ReaderView/components/QuickbarModal/QuickbarModal'
 import NoteModal from './ReaderView/components/NoteModal/NoteModal'
-import { HideFootnote, resetBookAppState, SelectSidebarMenu, ToggleMenu, ToggleProgressMenu, ToggleThemeMenu } from '@store/slices/appState'
+import { HideFootnote, resetBookAppState, SelectSidebarMenu, ToggleAutoScroll, ToggleMenu, ToggleProgressMenu, ToggleThemeMenu } from '@store/slices/appState'
 import { appWindow } from '@tauri-apps/api/window'
 import ProgressMenu from './ProgressMenu/ProgressMenu'
 import FooterBar from './FooterBar/FooterBar'
 import { platform } from '@tauri-apps/api/os';
+import { AutoScrollSpeed } from '@store/slices/appStateTypes';
+
+const PlayIcon = () => (
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="0">
+    <polygon points="5 3 19 12 5 21 5 3"></polygon>
+  </svg>
+)
+
+const PauseIcon = () => (
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="0">
+    <rect x="6" y="4" width="4" height="16"></rect>
+    <rect x="14" y="4" width="4" height="16"></rect>
+  </svg>
+)
+
+const speedLabelMap: Record<AutoScrollSpeed, string> = {
+  slow: "Slow",
+  medium: "Medium",
+  fast: "Fast"
+}
 
 const Home = () =>{
   const selectedRendition:number = useAppSelector((state) => state.appState.state.selectedRendition)
@@ -39,6 +59,9 @@ const Home = () =>{
   const renditionInstance = useAppSelector((state) => state.bookState[selectedRendition]?.instance)
   const bookmarks = useAppSelector((state) => state.bookState[selectedRendition]?.data.bookmarks)
   const displayedCFI = useAppSelector((state) => state.bookState[selectedRendition]?.data.cfi)
+  
+  const autoScrollActive = useAppSelector((state) => state.appState.state.autoScroll?.active)
+  const autoScrollSpeed = useAppSelector((state) => state.appState.state.autoScroll?.speed)
   
   const [isPageBookmarked, setPageBookmarked] = useState(false)
   const [isFullScreen, setIsFullScreen] = useState(false)
@@ -186,6 +209,16 @@ const Home = () =>{
         <ReaderView view={!dualReaderReversed?0:1} contributesMountPoint={0} bookHash={params.bookHash1}/>
         {isDualReaderMode?<ReaderView view={!dualReaderReversed?1:0} contributesMountPoint={1} bookHash={params.bookHash2}/>:<></>}
       </div>
+
+      {autoScrollActive && (
+        <div className={styles.autoScrollIndicator}>
+          <div className={styles.autoScrollIndicatorContent}>
+            {autoScrollActive ? <PauseIcon /> : <PlayIcon />}
+            <span>Auto Scroll: {speedLabelMap[autoScrollSpeed || "medium"]}</span>
+            <span className={styles.autoScrollHint}>Tap to pause/resume · Long press to speed up</span>
+          </div>
+        </div>
+      )}
 
       <QuickbarModal/>
       <NoteModal/>

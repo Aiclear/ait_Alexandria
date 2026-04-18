@@ -1,4 +1,4 @@
-import { HideNoteModal, HideQuickbarModal, MoveNoteModal, MoveQuickbarModal, SelectSidebarMenu, SetDictionaryWord, SetModalCFI, SetSelectedRendition, ToggleMenu, ToggleThemeMenu } from "@store/slices/appState";
+import { HideNoteModal, HideQuickbarModal, MoveNoteModal, MoveQuickbarModal, SelectSidebarMenu, SetAutoScrollActive, SetDictionaryWord, SetModalCFI, SetSelectedRendition, ToggleAutoScroll, ToggleMenu, ToggleThemeMenu } from "@store/slices/appState";
 import { AllowMouseEvent, setProgrammaticProgressUpdate, SetProgress, SkipMouseEvent, ToggleBookmark } from "@store/slices/bookState";
 import { LOADSTATE } from "@store/slices/constants";
 import { bookStateStructure } from "@store/slices/EpubJSBackend/epubjsManager.d";
@@ -15,12 +15,19 @@ import {
 import { handleLinkClick } from "@shared/scripts/handleLinkClick";
 import { writeText } from "@tauri-apps/api/clipboard";
 import toast from "react-hot-toast";
+import { AutoScrollSpeed } from "@store/slices/appStateTypes";
 
-// import {bookStateStructure} from 'src/store/slices/EpubJSBackend/epubjsManager.d'
+const AUTO_SCROLL_SPEEDS: Record<AutoScrollSpeed, number> = {
+  slow: 1500,
+  medium: 800,
+  fast: 400
+};
+
+const LONG_PRESS_THRESHOLD = 500;
+const LONG_PRESS_ACCELERATED_SPEED = 200;
 
 export default (renditionInstance:Rendition, view:number)=>{
 
-  // const renditionInstance = initialState.bookState["0"].instance;
   let NoteModalVisible!:boolean;
   let QuickbarModalVisible!:boolean;
   let selectedCFI!:string;
@@ -45,15 +52,96 @@ export default (renditionInstance:Rendition, view:number)=>{
 
   let viewMode!: string;
 
+  let autoScrollActive!: boolean;
+  let autoScrollSpeed!: AutoScrollSpeed;
+  let autoScrollTimer: NodeJS.Timeout | null = null;
+  let isLongPress: boolean = false;
+  let longPressTimer: NodeJS.Timeout | null = null;
+  let lastClickTime: number = 0;
+  let isPausedByUser: boolean = false;
 
   let oldThemeState = {};
   let oldHighlightsLength = 0
+
+  const startAutoScroll = () => {
+    if (autoScrollTimer) {
+      clearInterval(autoScrollTimer);
+    }
+    
+    const speed = isLongPress ? LONG_PRESS_ACCELERATED_SPEED : AUTO_SCROLL_SPEEDS[autoScrollSpeed];
+    
+    autoScrollTimer = setInterval(() => {
+      if (view !== selectedRendition) return;
+      
+      if (viewMode === "continuous" || viewMode === "scrolled") {
+        const container = renditionInstance.manager?.container;
+        if (container) {
+          const scrollAmount = 50;
+          container.scrollTop += scrollAmount;
+        }
+      } else {
+        renditionInstance.next();
+      }
+    }, speed);
+  };
+
+  const stopAutoScroll = () => {
+    if (autoScrollTimer) {
+      clearInterval(autoScrollTimer);
+      autoScrollTimer = null;
+    }
+  };
+
+  const handleAutoScrollStateChange = (active: boolean) => {
+    if (active) {
+      isPausedByUser = false;
+      startAutoScroll();
+    } else {
+      stopAutoScroll();
+      isLongPress = false;
+    }
+  };
+
+  const toggleAutoScrollPause = () => {
+    if (!autoScrollActive) return;
+    
+    if (isPausedByUser) {
+      isPausedByUser = false;
+      startAutoScroll();
+    } else {
+      isPausedByUser = true;
+      stopAutoScroll();
+    }
+  };
+
+  const startLongPress = () => {
+    if (!autoScrollActive || isPausedByUser) return;
+    
+    longPressTimer = setTimeout(() => {
+      isLongPress = true;
+      startAutoScroll();
+    }, LONG_PRESS_THRESHOLD);
+  };
+
+  const endLongPress = () => {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      longPressTimer = null;
+    }
+    
+    if (isLongPress) {
+      isLongPress = false;
+      if (autoScrollActive && !isPausedByUser) {
+        startAutoScroll();
+      }
+    }
+  };
+
   const unsubscribeRedux = store.subscribe(()=>{
     const newState = store.getState()
     const bookState:bookStateStructure = newState.bookState[view]
 
     NoteModalVisible = newState.appState.state.modals?.noteModal?.visible
-    // QuickbarModalVisible = newState.bookState[view]?.state?.modals?.quickbarModal?.visible;
     QuickbarModalVisible = newState?.appState?.state?.modals?.quickbarModal?.visible
     selectedCFI = newState.appState.state?.modals?.selectedCFI;
     ThemeMenuActive = newState.appState.state?.themeMenuActive;
@@ -70,12 +158,23 @@ export default (renditionInstance:Rendition, view:number)=>{
     lineHeight = bookState?.data?.theme?.lineHeight
     fontSize = bookState?.data?.theme?.fontSize
 
+    const newAutoScrollActive = newState.appState.state.autoScroll?.active ?? false;
+    const newAutoScrollSpeed = newState.appState.state.autoScroll?.speed ?? "medium";
+    
+    if (autoScrollSpeed !== newAutoScrollSpeed) {
+      autoScrollSpeed = newAutoScrollSpeed;
+      if (autoScrollActive && !isPausedByUser) {
+        startAutoScroll();
+      }
+    }
+    
+    if (autoScrollActive !== newAutoScrollActive) {
+      autoScrollActive = newAutoScrollActive;
+      handleAutoScrollStateChange(newAutoScrollActive);
+    }
+
 
     if(selectedRendition != newState.appState.state.selectedRendition && QuickbarModalVisible){
-      // If anything is highlighted, remove it.
-      // This handles the case when changing to another rendition while something is highlighted
-      // in dual reader mode.
-      // Text must be unhighlighted before the rendition switches
       renditionInstance.annotations.remove(selectedCFI, "highlight")
     }
     selectedRendition = newState.appState.state.selectedRendition
@@ -85,7 +184,6 @@ export default (renditionInstance:Rendition, view:number)=>{
     if(theme && JSON.stringify(theme) !== JSON.stringify(oldThemeState)){
       oldThemeState = newState.bookState[view].data.theme
 
-      // Timeout to allow epubjs rerender first
       setTimeout(()=>[
         redrawAnnotations()
 
@@ -94,7 +192,6 @@ export default (renditionInstance:Rendition, view:number)=>{
       return
     }
 
-    // Correct annotation height when a new annotation is created
     const newHighlightLength = Object.keys(bookState.data?.highlights || []).length
     if(oldHighlightsLength < newHighlightLength) correctHighlightHeight()
     oldHighlightsLength = newHighlightLength
@@ -190,9 +287,12 @@ export default (renditionInstance:Rendition, view:number)=>{
 
   const unsubscribe = ()=>{
     unsubscribeRedux()
+    stopAutoScroll()
+    endLongPress()
     backgroundElement?.removeEventListener("click", clickHandler)
     window.removeEventListener("keydown", keyboardEventsHandler)
     window.removeEventListener("wheel", scrollEventsHandler);
+    window.removeEventListener("mouseup", mouseUpHandler);
     renditionInstance.off("keydown", keyboardEventsHandler)
     renditionInstance.off("dblclick", doubleClickHandler)
     renditionInstance.off("click", clickHandler);
@@ -200,6 +300,10 @@ export default (renditionInstance:Rendition, view:number)=>{
     renditionInstance.off('rendered', redrawAnnotations)
     renditionInstance.off("attached", renditionAttachmentHandler)
     renditionInstance.off("locationChanged", pageTurnHandler)
+    renditionInstance.off("touchstart", touchStartHandler);
+    renditionInstance.off("touchend", touchEndHandler);
+    renditionInstance.off("mousedown", mouseDownHandler);
+    renditionInstance.off("mouseup", mouseUpHandler);
   }
 
 
@@ -224,8 +328,6 @@ export default (renditionInstance:Rendition, view:number)=>{
       
   const clickHandler = (event:any) =>{
 
-    // If the element clicked was the 'reader-background' container,
-    // then the epub iframe was not clicked (Margins were set and click landed outside of epubjs width)
     const whitespaceClicked = event.target.id == "reader-background"
 
     
@@ -234,24 +336,23 @@ export default (renditionInstance:Rendition, view:number)=>{
       return
     }
 
+    if (autoScrollActive) {
+      toggleAutoScrollPause();
+      return;
+    }
 
-
-    // If a triple click, prevent it from going through (As this is a useless feature)
     if (event.detail > 2){
       event.preventDefault()
       return
     }
       
     try {
-    // Handle case where an <a> tag is clicked
       const target = event.target as HTMLAnchorElement;
       const parentNode = target?.parentNode as HTMLAnchorElement
       if (target?.tagName?.toLowerCase() == "a" && target?.href) return;
       if (parentNode?.tagName.toLowerCase() == "a" && parentNode.href || null) return;
-      // eslint-disable-next-line no-empty
     } catch {}
 
-    // If the dictionary is open and the book is clicked, close the dictionary
     if(DictionaryWord){
       store.dispatch(SetDictionaryWord(""))
       return
@@ -668,6 +769,11 @@ export default (renditionInstance:Rendition, view:number)=>{
       redrawAnnotations()
     }
 
+    contents.document.addEventListener("mousedown", handleContentMouseDown)
+    contents.document.addEventListener("mouseup", handleContentMouseUp)
+    contents.document.addEventListener("touchstart", handleContentMouseDown)
+    contents.document.addEventListener("touchend", handleContentMouseUp)
+
   })
 
   const renditionAttachmentHandler = ()=>{
@@ -721,15 +827,38 @@ export default (renditionInstance:Rendition, view:number)=>{
   
   let startingScrollLeft = 0;
   let currentlySelectingByTouch = false
+  
   const touchStartHandler = () =>{
     startingScrollLeft = renditionInstance.manager?.container.scrollLeft || 0
     currentlySelectingByTouch = true
+    startLongPress();
   }
 
 
   const touchEndHandler = () =>{
     startingScrollLeft = renditionInstance.manager?.container.scrollLeft || 0
     currentlySelectingByTouch = true
+    endLongPress();
+  }
+
+  const mouseDownHandler = () =>{
+    startLongPress();
+  }
+
+  const mouseUpHandler = () =>{
+    endLongPress();
+  }
+
+  const handleContentMouseDown = (event: MouseEvent) =>{
+    if (view === selectedRendition) {
+      startLongPress();
+    }
+  }
+
+  const handleContentMouseUp = (event: MouseEvent) =>{
+    if (view === selectedRendition) {
+      endLongPress();
+    }
   }
   
   renditionInstance.on("attached", renditionAttachmentHandler)
@@ -743,6 +872,9 @@ export default (renditionInstance:Rendition, view:number)=>{
   window.addEventListener("wheel", scrollEventsHandler);
   renditionInstance.on("touchstart", touchStartHandler);
   renditionInstance.on("touchend", touchEndHandler);
+  renditionInstance.on("mousedown", mouseDownHandler);
+  renditionInstance.on("mouseup", mouseUpHandler);
+  window.addEventListener("mouseup", mouseUpHandler);
 
 
 

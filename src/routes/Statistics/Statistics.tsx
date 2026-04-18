@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import styles from './Statistics.module.scss';
 import BackArrow from '@resources/feathericons/arrow-left.svg';
+import RefreshIcon from '@resources/feathericons/refresh-cw.svg';
 import TitleBarButtons from "@shared/components/TitleBarButtons";
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {
@@ -277,10 +278,21 @@ const Statistics = () => {
   return (
     <div className={styles.statisticsPageContainer}>
       <div data-tauri-drag-region className={styles.titleBar}>
-        <div onClick={() => navigate("/")} className={styles.backButtonContainer}>
+        <div 
+          data-tauri-no-drag-region
+          onClick={() => navigate("/")} 
+          className={styles.backButtonContainer}
+        >
           <BackArrow viewBox="0 0 24 24"/>
         </div>
         <div className={styles.titleText}>阅读统计</div>
+        <div 
+          data-tauri-no-drag-region
+          onClick={() => dispatch(refreshAllStatsThunk())} 
+          className={styles.refreshButtonContainer}
+        >
+          <RefreshIcon viewBox="0 0 24 24"/>
+        </div>
         <div className={styles.titleBarButtonsContainer}>
           <TitleBarButtons/>
         </div>

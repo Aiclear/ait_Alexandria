@@ -337,6 +337,12 @@ class Reader extends React.Component<ReaderProps>{
 
   async componentWillUnmount(){
     console.log("UNMOUNTING")
+    
+    if (this.readingSessionStarted) {
+      console.log("Saving reading session before unmount...");
+      await this.endReadingSession();
+    }
+    
     // This handles the edgecase where the locations are loading, but the user exits the page.
     if(this.props.LoadState != LOADSTATE.COMPLETE){
       this.props.SetLoadState({view: this.props.view, state:LOADSTATE.CANCELED})
@@ -346,8 +352,6 @@ class Reader extends React.Component<ReaderProps>{
 
     this.props.RemoveRendition(this.props.view)
     this.rendition.destroy();
-    
-    await this.endReadingSession();
   }
 
 

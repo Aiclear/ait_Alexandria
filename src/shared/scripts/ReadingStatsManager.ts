@@ -27,6 +27,24 @@ const getDefaultStats = (): ReadingStatistics => ({
   monthlyStats: {},
 });
 
+const migrateStats = (data: any): ReadingStatistics => {
+  const defaultStats = getDefaultStats();
+  
+  if (!data || typeof data !== 'object') {
+    return defaultStats;
+  }
+  
+  return {
+    version: data.version || defaultStats.version,
+    lastUpdated: data.lastUpdated || defaultStats.lastUpdated,
+    readingSessions: Array.isArray(data.readingSessions) ? data.readingSessions : [],
+    bookStats: (data.bookStats && typeof data.bookStats === 'object') ? data.bookStats : {},
+    dailyStats: (data.dailyStats && typeof data.dailyStats === 'object') ? data.dailyStats : {},
+    weeklyStats: (data.weeklyStats && typeof data.weeklyStats === 'object') ? data.weeklyStats : {},
+    monthlyStats: (data.monthlyStats && typeof data.monthlyStats === 'object') ? data.monthlyStats : {},
+  };
+};
+
 const getDateKey = (date: Date): string => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
@@ -65,7 +83,8 @@ export const loadReadingStats = async (forceReload: boolean = false): Promise<Re
     }
 
     const fileContent = await fs.readTextFile(filePath);
-    const stats = JSON.parse(fileContent) as ReadingStatistics;
+    const rawData = JSON.parse(fileContent);
+    const stats = migrateStats(rawData);
     cachedStats = stats;
     return stats;
   } catch (error) {
@@ -116,11 +135,11 @@ export const endReadingSession = async (
   chaptersRead: ChapterReadingRecord[] = [],
   totalWordsInBook: number = 0
 ): Promise<void> => {
-  const stats = await loadReadingStats();
+  const stats = await loadReadingStats(true);
   const endTime = Date.now();
   const duration = endTime - activeSession.startTime;
 
-  if (duration < 1000) {
+  if (duration < 100) {
     console.log('Reading session too short, not recording');
     return;
   }
@@ -136,12 +155,20 @@ export const endReadingSession = async (
     chaptersRead,
   };
 
+  console.log('Saving reading session:', {
+    bookHash: session.bookHash,
+    duration: session.duration,
+    pageTurns: session.pageTurns,
+    chaptersCount: session.chaptersRead.length
+  });
+
   stats.readingSessions.push(session);
 
   updateBookStats(stats, session, totalWordsInBook);
   updateTimeStats(stats, session);
 
   await saveReadingStats(stats);
+  console.log('Reading session saved successfully');
 };
 
 const updateBookStats = (

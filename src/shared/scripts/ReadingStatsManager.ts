@@ -226,11 +226,12 @@ const updateChapterStats = (
   bookStats: BookReadingStats,
   chapterRecord: ChapterReadingRecord
 ): void => {
-  const chapterId = chapterRecord.chapterId;
+  const chapterHref = chapterRecord.chapterHref;
   
-  if (!bookStats.chapterStats[chapterId]) {
-    bookStats.chapterStats[chapterId] = {
-      chapterId,
+  if (!bookStats.chapterStats[chapterHref]) {
+    bookStats.chapterStats[chapterHref] = {
+      chapterId: chapterRecord.chapterId,
+      chapterHref,
       chapterTitle: chapterRecord.chapterTitle,
       chapterIndex: chapterRecord.chapterIndex,
       totalReadingTime: 0,
@@ -240,7 +241,7 @@ const updateChapterStats = (
     };
   }
 
-  const chapterStats = bookStats.chapterStats[chapterId];
+  const chapterStats = bookStats.chapterStats[chapterHref];
   chapterStats.totalReadingTime += chapterRecord.duration;
   chapterStats.readingCount += 1;
 
@@ -261,10 +262,10 @@ const updateLongestChapter = (bookStats: BookReadingStats): void => {
   let longestChapter: string | null = null;
   let longestTitle = '';
 
-  for (const [chapterId, stats] of Object.entries(bookStats.chapterStats)) {
+  for (const [chapterHref, stats] of Object.entries(bookStats.chapterStats)) {
     if (stats.totalReadingTime > longestTime) {
       longestTime = stats.totalReadingTime;
-      longestChapter = chapterId;
+      longestChapter = chapterHref;
       longestTitle = stats.chapterTitle;
     }
   }
@@ -371,13 +372,13 @@ export const getAllBookStats = async (): Promise<BookReadingStats[]> => {
 
 export const getChapterDifficulty = async (
   bookHash: string,
-  chapterId: string
+  chapterHref: string
 ): Promise<'easy' | 'medium' | 'hard' | null> => {
   const bookStats = await getBookStats(bookHash);
-  if (!bookStats || !bookStats.chapterStats[chapterId]) {
+  if (!bookStats || !bookStats.chapterStats[chapterHref]) {
     return null;
   }
-  return bookStats.chapterStats[chapterId].difficultyLevel;
+  return bookStats.chapterStats[chapterHref].difficultyLevel;
 };
 
 export const formatDuration = (ms: number): string => {

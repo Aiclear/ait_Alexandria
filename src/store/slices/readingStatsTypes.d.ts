@@ -11,6 +11,7 @@ export interface ReadingSession {
 
 export interface ChapterReadingRecord {
   chapterId: string;
+  chapterHref: string;
   chapterTitle: string;
   chapterIndex: number;
   startTime: number;
@@ -31,11 +32,12 @@ export interface BookReadingStats {
   estimatedTimeRemaining: number;
   totalWordsInBook: number;
   longestReadingChapter: ChapterReadingSummary | null;
-  chapterStats: { [chapterId: string]: ChapterStats };
+  chapterStats: { [chapterHref: string]: ChapterStats };
 }
 
 export interface ChapterStats {
   chapterId: string;
+  chapterHref: string;
   chapterTitle: string;
   chapterIndex: number;
   totalReadingTime: number;

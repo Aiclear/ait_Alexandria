@@ -88,6 +88,7 @@ class Reader extends React.Component<ReaderProps>{
   private currentChapterStartTime = 0;
   private currentChapterIndex = -1;
   private currentChapterId = "";
+  private currentChapterHref = "";
   private currentChapterTitle = "";
   private previousLocationIndex = -1;
 
@@ -98,9 +99,9 @@ class Reader extends React.Component<ReaderProps>{
     this.UID = Math.random().toString()
   }
 
-  private getChapterInfoByIndex = (index: number): { chapter: NavItem | null; title: string; id: string } => {
+  private getChapterInfoByIndex = (index: number): { chapter: NavItem | null; title: string; id: string; href: string } => {
     if (!this.book || !this.book.navigation || !this.book.navigation.toc) {
-      return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}` };
+      return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}`, href: `chapter-${index}` };
     }
 
     const toc = this.book.navigation.toc;
@@ -121,17 +122,19 @@ class Reader extends React.Component<ReaderProps>{
     const spine = this.book.spine;
     if (spine && spine.items && spine.items[index]) {
       const spineItem = spine.items[index];
-      const chapter = findChapterByHref(toc, spineItem.href);
+      const spineHref = spineItem.href || `spine-${index}`;
+      const chapter = findChapterByHref(toc, spineHref);
       if (chapter) {
-        return { chapter, title: chapter.label, id: chapter.id || `chapter-${index}` };
+        return { chapter, title: chapter.label, id: chapter.id || `chapter-${index}`, href: chapter.href || spineHref };
       }
+      return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}`, href: spineHref };
     }
 
     if (toc[index]) {
-      return { chapter: toc[index], title: toc[index].label, id: toc[index].id || `chapter-${index}` };
+      return { chapter: toc[index], title: toc[index].label, id: toc[index].id || `chapter-${index}`, href: toc[index].href || `chapter-${index}` };
     }
 
-    return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}` };
+    return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}`, href: `chapter-${index}` };
   };
 
   private getChapterWordCount = (chapterIndex: number): number => {
@@ -161,9 +164,10 @@ class Reader extends React.Component<ReaderProps>{
       const endTime = Date.now();
       const duration = endTime - this.currentChapterStartTime;
       
-      if (duration > 1000) {
+      if (duration > 100) {
         this.chaptersRead.push({
           chapterId: this.currentChapterId,
+          chapterHref: this.currentChapterHref,
           chapterTitle: this.currentChapterTitle,
           chapterIndex: this.currentChapterIndex,
           startTime: this.currentChapterStartTime,
@@ -195,9 +199,10 @@ class Reader extends React.Component<ReaderProps>{
     if (this.currentChapterIndex >= 0) {
       const duration = now - this.currentChapterStartTime;
       
-      if (duration > 1000) {
+      if (duration > 100) {
         this.chaptersRead.push({
           chapterId: this.currentChapterId,
+          chapterHref: this.currentChapterHref,
           chapterTitle: this.currentChapterTitle,
           chapterIndex: this.currentChapterIndex,
           startTime: this.currentChapterStartTime,
@@ -213,6 +218,7 @@ class Reader extends React.Component<ReaderProps>{
 
     const chapterInfo = this.getChapterInfoByIndex(newChapterIndex);
     this.currentChapterId = chapterInfo.id;
+    this.currentChapterHref = chapterInfo.href;
     this.currentChapterTitle = chapterInfo.title;
 
     store.dispatch(setCurrentChapter({

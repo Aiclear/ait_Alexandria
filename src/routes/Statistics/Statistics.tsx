@@ -278,19 +278,11 @@ const Statistics = () => {
   return (
     <div className={styles.statisticsPageContainer}>
       <div data-tauri-drag-region className={styles.titleBar}>
-        <div 
-          data-tauri-no-drag-region
-          onClick={() => navigate("/")} 
-          className={styles.backButtonContainer}
-        >
+        <div onClick={() => navigate("/")} className={styles.backButtonContainer}>
           <BackArrow viewBox="0 0 24 24"/>
         </div>
         <div className={styles.titleText}>阅读统计</div>
-        <div 
-          data-tauri-no-drag-region
-          onClick={() => dispatch(refreshAllStatsThunk())} 
-          className={styles.refreshButtonContainer}
-        >
+        <div onClick={() => dispatch(refreshAllStatsThunk())} className={styles.refreshButtonContainer}>
           <RefreshIcon viewBox="0 0 24 24"/>
         </div>
         <div className={styles.titleBarButtonsContainer}>

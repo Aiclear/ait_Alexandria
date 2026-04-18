@@ -34,20 +34,20 @@ const Sidebar = (props:SidebarTypes)=>{
   const dispatch = useAppDispatch()
   
   const [expandableTree, setExpandableTree] = useState<ExpandingTree>({});
-  const [chapterDifficulties, setChapterDifficulties] = useState<{ [chapterId: string]: ChapterDifficulty }>({});
+  const [chapterDifficulties, setChapterDifficulties] = useState<{ [chapterHref: string]: ChapterDifficulty }>({});
   
   useEffect(() => {
     const loadDifficulties = async () => {
       if (!props.bookHash || !props.renditionInstance?.book?.navigation?.toc) return;
       
       const toc = props.renditionInstance.book.navigation.toc;
-      const newDifficulties: { [chapterId: string]: ChapterDifficulty } = {};
+      const newDifficulties: { [chapterHref: string]: ChapterDifficulty } = {};
       
       const loadChapterDifficulty = async (items: NavItem[]) => {
         for (const item of items) {
-          if (item.id) {
-            const difficulty = await getChapterDifficulty(props.bookHash!, item.id);
-            newDifficulties[item.id] = difficulty;
+          if (item.href) {
+            const difficulty = await getChapterDifficulty(props.bookHash!, item.href);
+            newDifficulties[item.href] = difficulty;
           }
           if (item.subitems && item.subitems.length > 0) {
             await loadChapterDifficulty(item.subitems);
@@ -86,8 +86,9 @@ const Sidebar = (props:SidebarTypes)=>{
   
   const recursiveMap = (chapterList:NavItem[], level:Array<string>, currentTree:ExpandingTree=expandableTree) =>{
     return chapterList.map((item)=>{
-      const difficulty = item.id ? chapterDifficulties[item.id] : null;
+      const difficulty = item.href ? chapterDifficulties[item.href] : null;
       const difficultyColor = getDifficultyColor(difficulty);
+      const itemKey = item.href || item.id || item.label;
       
       return (
         <div className={styles.TocMapContainer} style={{paddingLeft: 20 * level.length}} key={`${item.href} + ${item.id}`}
@@ -106,22 +107,28 @@ const Sidebar = (props:SidebarTypes)=>{
                 title={`难易度: ${difficulty === 'hard' ? '难' : difficulty === 'medium' ? '中等' : '易'}`}
               />
             )}
+            {difficulty === null && (
+              <div 
+                className={styles.difficultyBar} 
+                style={{ backgroundColor: 'transparent', width: '4px', flexShrink: 0 }}
+              />
+            )}
             <div className={styles.tocChapterTitle}>{item.label}</div>
 
             <div className={styles.tocExpander} onClick={(e)=>{
               e.stopPropagation();
               e.preventDefault()
               if(item.subitems){
-                toggleLevel([...level, item.id])
+                toggleLevel([...level, itemKey])
               }
             }}> 
-              {item?.subitems?.length ?currentTree[item.id]?<ChevronDown/>:<ChevronRight/>:""}
+              {item?.subitems?.length ?currentTree[itemKey]?<ChevronDown/>:<ChevronRight/>:""}
             </div>
 
 
 
           </div>
-          <div>{item.subitems && currentTree[item.id]? recursiveMap(item.subitems, [...level, item.id], currentTree[item.id]):""}</div>
+          <div>{item.subitems && currentTree[itemKey]? recursiveMap(item.subitems, [...level, itemKey], currentTree[itemKey]):""}</div>
         </div>
       )
     })

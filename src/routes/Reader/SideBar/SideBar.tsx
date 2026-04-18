@@ -8,6 +8,7 @@ import { useAppDispatch, useAppSelector } from '@store/hooks'
 import Annotations from './Annotations/Annotations'
 import Bookmarks from './Bookmarks/Bookmarks'
 import Search from './Search/Search'
+import Characters from './Characters/Characters'
 import { SelectSidebarMenu } from '@store/slices/appState'
 
 
@@ -21,7 +22,7 @@ const Sidebar = ()=>{
     <div className={styles.sideBarContainer}>
       <div className={`${styles.sideBar} ${sidebarOpen && styles.sideBarActive}`}>
         <div className={styles.tabSelector}>
-          {["Chapters", "Bookmarks", "Annotations", "Search"].map((item)=>{
+          {["Chapters", "Bookmarks", "Annotations", "Search", "Characters"].map((item)=>{
             return (
               <div key={item} onClick={()=>dispatch(SelectSidebarMenu(item))} className={`${sidebarOpen == item && styles.selectedBookmarkTab}`}>
                 {item}
@@ -64,6 +65,9 @@ const SidebarContent = React.memo((props: SidebarContentTypes)=>{
   }
   if(props.selection == "Bookmarks"){
     return <Bookmarks/>
+  }
+  if(props.selection == "Characters"){
+    return <Characters/>
   }
   let query = ""
   if(typeof props.selection == typeof query){

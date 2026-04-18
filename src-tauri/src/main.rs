@@ -123,7 +123,14 @@ async fn main() {
             delete_book,
             get_config_path_js,
             add_system_font,
-            list_system_fonts
+            list_system_fonts,
+            get_groups,
+            create_group,
+            update_group,
+            delete_group,
+            add_book_to_group,
+            remove_book_from_group,
+            get_books_by_group
         ])
         .run(tauri::generate_context!()) // Create a ../dist folder if it there is an error on this line
         .expect("error while running tauri application");
@@ -155,6 +162,7 @@ fn create_or_load_data() -> Option<DataExists> {
         std::fs::write(get_config_path().join("ReaderThemes.json"), "{}").unwrap();
         std::fs::write(get_config_path().join("GlobalThemes.json"), "{}").unwrap();
         std::fs::write(get_config_path().join("fonts").join("fonts.json"), "{}").unwrap();
+        std::fs::write(get_config_path().join("groups.json"), r#"{"groups": [], "version": "0.1"}"#).unwrap();
 
         return Some(DataExists::CREATED);
     }
@@ -319,6 +327,7 @@ fn import_book(payload: String) -> Result<BookHydrate, String> {
         title: title,
         author:author,
         modified: milliseconds_u64,
+        group_id: None,
     };
 
     return Ok(response);
@@ -331,6 +340,27 @@ fn get_hash(data: &Vec<u8>) -> String {
     return format!("{:x}", checksum);
 }
 
+#[derive(Deserialize, Serialize, Debug, Clone)]
+struct Group {
+    id: String,
+    name: String,
+    color: String,
+    book_ids: Vec<String>,
+    created_at: u64,
+}
+
+#[derive(Deserialize, Serialize, Debug, Default)]
+struct GroupsData {
+    #[serde(default)]
+    groups: Vec<Group>,
+    #[serde(default = "groupsDataVersion")]
+    version: String,
+}
+
+fn groupsDataVersion() -> String {
+    "0.1".to_string()
+}
+
 #[derive(Deserialize, Serialize)]
 struct BookHydrate {
     cover_url: String,
@@ -339,7 +369,9 @@ struct BookHydrate {
     progress: f64,
     title: String,
     author: String,
-    modified: u64
+    modified: u64,
+    #[serde(default)]
+    group_id: Option<String>,
 }
 
 
@@ -348,6 +380,22 @@ struct BookHydrate {
 fn get_books() -> Vec<BookHydrate> {
 
     let hashed_book_folders = fs::read_dir(get_config_path().join("books")).unwrap();
+
+    let groups_file_path = get_config_path().join("groups.json");
+    let mut book_to_group: HashMap<String, String> = if groups_file_path.exists() {
+        let file = File::open(&groups_file_path).unwrap();
+        let reader = BufReader::new(file);
+        let groups_data: GroupsData = serde_json::from_reader(reader).unwrap_or_default();
+        let mut mapping = HashMap::new();
+        for group in groups_data.groups {
+            for book_id in group.book_ids {
+                mapping.insert(book_id, group.id.clone());
+            }
+        }
+        mapping
+    } else {
+        HashMap::new()
+    };
 
     let mut hydration_data: Vec<BookHydrate> = Vec::new();
     for hashed_book_folder in hashed_book_folders {
@@ -391,7 +439,6 @@ fn get_books() -> Vec<BookHydrate> {
                     Some(value) => author.push_str(value.as_str().unwrap_or("unknown")),
                     None => author.push_str("unknown"),
                 };
-                // .unwrap_or("default_author")
                 let t = &json["data"]["progress"];
 
                 let t = t.as_f64();
@@ -412,6 +459,8 @@ fn get_books() -> Vec<BookHydrate> {
         println!("BOOK PATH: {}", epub_path);
         println!("Cover PATH: {}", cover_path);
 
+        let group_id = book_to_group.get(file_hash).cloned();
+
         let folderData: BookHydrate = BookHydrate {
             cover_url: cover_path,
             book_url: epub_path,
@@ -419,7 +468,8 @@ fn get_books() -> Vec<BookHydrate> {
             progress,
             title,
             author,
-            modified
+            modified,
+            group_id,
         };
         hydration_data.push(folderData)
     }
@@ -555,6 +605,152 @@ fn load_book_data(checksum: &str) -> Result<updateBookPayload, String> {
 fn delete_book(checksum: &str) {
     let file_path = get_config_path().join("books").join(checksum);
     fs::remove_dir_all(file_path).unwrap();
+
+    let groups_file_path = get_config_path().join("groups.json");
+    if groups_file_path.exists() {
+        let file = File::open(&groups_file_path).unwrap();
+        let reader = BufReader::new(file);
+        let mut groups_data: GroupsData = serde_json::from_reader(reader).unwrap_or_default();
+        
+        for group in &mut groups_data.groups {
+            group.book_ids.retain(|id| id != checksum);
+        }
+        
+        let file = File::create(&groups_file_path).unwrap();
+        serde_json::to_writer_pretty(file, &groups_data).unwrap();
+    }
+}
+
+fn read_groups_data() -> GroupsData {
+    let groups_file_path = get_config_path().join("groups.json");
+    if groups_file_path.exists() {
+        let file = File::open(&groups_file_path).unwrap();
+        let reader = BufReader::new(file);
+        serde_json::from_reader(reader).unwrap_or_default()
+    } else {
+        GroupsData::default()
+    }
+}
+
+fn write_groups_data(groups_data: &GroupsData) {
+    let groups_file_path = get_config_path().join("groups.json");
+    let file = File::create(&groups_file_path).unwrap();
+    serde_json::to_writer_pretty(file, &groups_data).unwrap();
+}
+
+#[tauri::command]
+fn get_groups() -> Vec<Group> {
+    let groups_data = read_groups_data();
+    groups_data.groups
+}
+
+#[tauri::command]
+fn create_group(name: String, color: String) -> Group {
+    let now = SystemTime::now();
+    let since_epoch = now.duration_since(UNIX_EPOCH).expect("Time went backwards");
+    let timestamp = since_epoch.as_millis().min(u64::MAX as u128) as u64;
+    
+    let group_id = format!("group_{}", timestamp);
+    
+    let new_group = Group {
+        id: group_id.clone(),
+        name,
+        color,
+        book_ids: Vec::new(),
+        created_at: timestamp,
+    };
+
+    let mut groups_data = read_groups_data();
+    groups_data.groups.push(new_group.clone());
+    write_groups_data(&groups_data);
+
+    new_group
+}
+
+#[tauri::command]
+fn update_group(group_id: String, name: Option<String>, color: Option<String>) -> Option<Group> {
+    let mut groups_data = read_groups_data();
+    
+    for group in &mut groups_data.groups {
+        if group.id == group_id {
+            if let Some(new_name) = name {
+                group.name = new_name;
+            }
+            if let Some(new_color) = color {
+                group.color = new_color;
+            }
+            let updated_group = group.clone();
+            write_groups_data(&groups_data);
+            return Some(updated_group);
+        }
+    }
+    
+    None
+}
+
+#[tauri::command]
+fn delete_group(group_id: String) -> bool {
+    let mut groups_data = read_groups_data();
+    let initial_len = groups_data.groups.len();
+    
+    groups_data.groups.retain(|g| g.id != group_id);
+    
+    if groups_data.groups.len() != initial_len {
+        write_groups_data(&groups_data);
+        return true;
+    }
+    
+    false
+}
+
+#[tauri::command]
+fn add_book_to_group(group_id: String, book_hash: String) -> bool {
+    let mut groups_data = read_groups_data();
+    
+    for group in &mut groups_data.groups {
+        if group.id == group_id {
+            if !group.book_ids.contains(&book_hash) {
+                group.book_ids.push(book_hash);
+                write_groups_data(&groups_data);
+                return true;
+            }
+            return false;
+        }
+    }
+    
+    false
+}
+
+#[tauri::command]
+fn remove_book_from_group(group_id: String, book_hash: String) -> bool {
+    let mut groups_data = read_groups_data();
+    
+    for group in &mut groups_data.groups {
+        if group.id == group_id {
+            let initial_len = group.book_ids.len();
+            group.book_ids.retain(|h| h != &book_hash);
+            if group.book_ids.len() != initial_len {
+                write_groups_data(&groups_data);
+                return true;
+            }
+            return false;
+        }
+    }
+    
+    false
+}
+
+#[tauri::command]
+fn get_books_by_group(group_id: String) -> Vec<String> {
+    let groups_data = read_groups_data();
+    
+    for group in &groups_data.groups {
+        if group.id == group_id {
+            return group.book_ids.clone();
+        }
+    }
+    
+    Vec::new()
 }
 
 #[tauri::command]

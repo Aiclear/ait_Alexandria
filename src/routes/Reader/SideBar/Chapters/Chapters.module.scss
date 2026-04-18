@@ -49,3 +49,11 @@ $ChapterArrow: 24px;
   background-color: rgba(0, 0, 0, 0.2);
   
 }
+
+.difficultyBar{
+  width: 4px;
+  height: 24px;
+  border-radius: 2px;
+  margin-left: 8px;
+  flex-shrink: 0;
+}

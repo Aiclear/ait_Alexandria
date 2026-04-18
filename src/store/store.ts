@@ -3,6 +3,7 @@ import bookState from './slices/bookState'
 import SyncedDataActions from './syncedActions'
 import counterSlice from './slices/counterSlice'
 import appState from './slices/appState'
+import readingStats from './slices/readingStats'
 
 import {enableMapSet} from "immer"
 import { invoke } from '@tauri-apps/api'
@@ -30,7 +31,8 @@ const store =  configureStore({
   reducer: {
     counter: counterSlice,
     appState,
-    bookState
+    bookState,
+    readingStats
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

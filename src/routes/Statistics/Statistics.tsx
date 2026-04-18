@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from "react-router-dom";
 import styles from './Statistics.module.scss';
 import BackArrow from '@resources/feathericons/arrow-left.svg';
-import RefreshIcon from '@resources/feathericons/refresh-cw.svg';
+import RefreshIcon from '@resources/feathericons/repeat.svg';
 import TitleBarButtons from "@shared/components/TitleBarButtons";
 import { useAppDispatch, useAppSelector } from '@store/hooks';
 import {

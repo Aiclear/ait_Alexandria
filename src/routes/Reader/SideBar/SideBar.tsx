@@ -15,6 +15,7 @@ const Sidebar = ()=>{
   const selectedRendition = useAppSelector((state) => state.appState.state.selectedRendition)
   const sidebarOpen = useAppSelector((state) => state?.appState?.state?.sidebarMenuSelected)
   const renditionInstance = useAppSelector((state) => state.bookState[selectedRendition]?.instance)
+  const bookHash = useAppSelector((state) => state.bookState[selectedRendition]?.hash)
   const dispatch = useAppDispatch()
 
   return (
@@ -31,7 +32,7 @@ const Sidebar = ()=>{
         </div>
 
         <div style={{flexGrow:1, overflowY:"scroll"}}>
-          <SidebarContent selection={sidebarOpen} renditionInstance={renditionInstance}/>
+          <SidebarContent selection={sidebarOpen} renditionInstance={renditionInstance} bookHash={bookHash}/>
         </div>
 
       </div>
@@ -43,18 +44,18 @@ export default Sidebar
 
 type SidebarContentTypes = {
     selection: string| boolean,
-    renditionInstance: Rendition|undefined
+    renditionInstance: Rendition|undefined,
+    bookHash: string|undefined
   };
   
 const SidebarContent = React.memo((props: SidebarContentTypes)=>{
     
   
-  
 
-     
+   
   if(props.selection == "Chapters" && props.renditionInstance?.book?.navigation){
     return (
-      <Chapters renditionInstance={props.renditionInstance}/>
+      <Chapters renditionInstance={props.renditionInstance} bookHash={props.bookHash}/>
     )
   }
   if(props.selection == "Annotations"){

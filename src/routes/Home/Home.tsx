@@ -6,6 +6,7 @@ import Test from '@resources/feathericons/more-vertical.svg'
 import Search from '@resources/feathericons/search.svg'
 import Filter from '@resources/feathericons/filter.svg'
 import Settings from '@resources/feathericons/settings.svg'
+import StatsIcon from '@resources/feathericons/list.svg'
 
 import Logo from '@resources/logo.svg'
 
@@ -197,6 +198,9 @@ const Shelf = () =>{
         <div className={styles.rightContainer}>
           <div style={{display:"flex", height:"100%"}}>
             <Filter className={styles.iconButton} style={{ strokeWidth: 1.5, cursor:"pointer", height:"100%"}}  viewBox="0 0 24 24" onClick={()=>setBottomBarActive(!bottomBarActive)}/>
+            <Link className={`${styles.iconButton} ${styles.unstyleLink}`} state={{ backPath: false }} to="/statistics">
+              <StatsIcon viewBox="0 0 24 24" style={{strokeWidth: 1.5}}/>
+            </Link>
             <Link className={`${styles.iconButton} ${styles.unstyleLink}`} state={{ backPath: false }} to="/settings">
               <Settings viewBox="0 0 24 24" style={{strokeWidth: 1.5}}/>
             </Link></div>

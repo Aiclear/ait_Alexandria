@@ -327,6 +327,7 @@ fn import_book(payload: String) -> Result<BookHydrate, String> {
         title: title,
         author:author,
         modified: milliseconds_u64,
+        group_id: None,
     };
 
     return Ok(response);

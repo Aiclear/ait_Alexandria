@@ -48,8 +48,8 @@ const getStatsFilePath = async (): Promise<string> => {
   return `${configPath}/${STATS_FILE_NAME}`;
 };
 
-export const loadReadingStats = async (): Promise<ReadingStatistics> => {
-  if (cachedStats) {
+export const loadReadingStats = async (forceReload: boolean = false): Promise<ReadingStatistics> => {
+  if (cachedStats && !forceReload) {
     return cachedStats;
   }
 
@@ -74,6 +74,10 @@ export const loadReadingStats = async (): Promise<ReadingStatistics> => {
     cachedStats = defaultStats;
     return defaultStats;
   }
+};
+
+export const clearStatsCache = (): void => {
+  cachedStats = null;
 };
 
 export const saveReadingStats = async (stats: ReadingStatistics): Promise<void> => {

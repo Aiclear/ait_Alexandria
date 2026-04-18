@@ -9,7 +9,8 @@ import {
   loadWeeklyStatsThunk,
   loadMonthlyStatsThunk,
   loadAllBookStatsThunk,
-  loadStatsThunk
+  loadStatsThunk,
+  refreshAllStatsThunk
 } from '@store/slices/readingStats';
 import { 
   DailyReadingData, 
@@ -32,11 +33,7 @@ const Statistics = () => {
   const { todayStats, weeklyStats, monthlyStats, allBookStats, loading } = useAppSelector((state) => state.readingStats);
 
   useEffect(() => {
-    dispatch(loadStatsThunk());
-    dispatch(loadTodayStatsThunk());
-    dispatch(loadWeeklyStatsThunk());
-    dispatch(loadMonthlyStatsThunk());
-    dispatch(loadAllBookStatsThunk());
+    dispatch(refreshAllStatsThunk());
   }, [dispatch]);
 
   const getChartData = () => {

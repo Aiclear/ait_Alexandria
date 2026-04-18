@@ -45,8 +45,20 @@ const initialState: ReadingStatsState = {
 
 export const loadStatsThunk = createAsyncThunk(
   'readingStats/loadStats',
+  async (forceReload: boolean = true) => {
+    return await loadReadingStats(forceReload)
+  }
+)
+
+export const refreshAllStatsThunk = createAsyncThunk(
+  'readingStats/refreshAllStats',
   async () => {
-    return await loadReadingStats()
+    const stats = await loadReadingStats(true)
+    const today = await getTodayStats()
+    const weekly = await getWeeklyStats()
+    const monthly = await getMonthlyStats()
+    const books = await getAllBookStats()
+    return { stats, today, weekly, monthly, books }
   }
 )
 
@@ -155,6 +167,20 @@ export const readingStatsSlice = createSlice({
       })
       .addCase(loadAllBookStatsThunk.fulfilled, (state, action) => {
         state.allBookStats = action.payload
+      })
+      .addCase(refreshAllStatsThunk.pending, (state) => {
+        state.loading = true
+      })
+      .addCase(refreshAllStatsThunk.fulfilled, (state, action) => {
+        state.loading = false
+        state.stats = action.payload.stats
+        state.todayStats = action.payload.today
+        state.weeklyStats = action.payload.weekly
+        state.monthlyStats = action.payload.monthly
+        state.allBookStats = action.payload.books
+      })
+      .addCase(refreshAllStatsThunk.rejected, (state) => {
+        state.loading = false
       })
   },
 })

@@ -9,25 +9,29 @@
 }
 
 .titleBar {
+  height: 50px;
+  width: 100%;
   display: flex;
+  justify-content: flex-start;
   align-items: center;
-  padding: 8px 16px;
-  background-color: var(--secondary-background);
-  user-select: none;
-  min-height: 40px;
+  gap: 25px;
+  background-color: var(--background-primary);
+  color: var(--text-primary);
 }
 
 .backButtonContainer {
+  margin-left: 20px;
+  padding: 0 5px 0 5px;
+  cursor: pointer;
+  width: 50px;
+  height: 50px;
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
-  padding: 4px;
-  margin-right: 16px;
-  border-radius: 4px;
   
   &:hover {
     background-color: var(--tertiary-background);
+    border-radius: 4px;
   }
   
   svg {
@@ -38,14 +42,15 @@
 }
 
 .titleText {
-  font-size: 18px;
-  font-weight: 600;
+  font-size: 25px;
+  pointer-events: none;
   flex: 1;
 }
 
 .titleBarButtonsContainer {
-  display: flex;
-  align-items: center;
+  margin-left: auto;
+  height: 100%;
+  pointer-events: none;
 }
 
 .contentContainer {

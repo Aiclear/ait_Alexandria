@@ -1,7 +1,6 @@
 import React, { createRef } from 'react'; // we need this to make JSX compile
 import styles from './ReaderView.module.scss'
-import { Book, Rendition } from '@btpf/epubjs'
-// import bookImport from '@resources/placeholder/childrens-literature.epub'
+import { Book, Rendition, NavItem } from '@btpf/epubjs'
 
 import {
   Location,
@@ -27,6 +26,13 @@ import { bookStateHydrationStructure } from '@store/slices/EpubJSBackend/epubjsM
 import { ToggleMenu } from '@store/slices/appState';
 import {getBookUrlByHash, createBookInstance} from '@shared/scripts/TauriActions'
 import { fs } from '@tauri-apps/api';
+import { 
+  startReadingSessionThunk, 
+  endReadingSessionThunk,
+  incrementPageTurn,
+  setCurrentChapter 
+} from '@store/slices/readingStats';
+import { ChapterReadingRecord } from '@store/slices/readingStatsTypes';
 
 const COMIC_BOOK_FORMATS = ["cbz", "cbr", "cb7", "cbt"]
 
@@ -76,6 +82,14 @@ class Reader extends React.Component<ReaderProps>{
   private IS_COMIC_BOOK = false
 
   private unsubscribeHandlers!:Unsubscribe;
+  
+  private readingSessionStarted = false;
+  private chaptersRead: ChapterReadingRecord[] = [];
+  private currentChapterStartTime = 0;
+  private currentChapterIndex = -1;
+  private currentChapterId = "";
+  private currentChapterTitle = "";
+  private previousLocationIndex = -1;
 
   constructor(props:ReaderProps){
     super(props)
@@ -83,6 +97,136 @@ class Reader extends React.Component<ReaderProps>{
     // This is used to ensure that in the case multiple renditions are on the page, there will not be conflicts
     this.UID = Math.random().toString()
   }
+
+  private getChapterInfoByIndex = (index: number): { chapter: NavItem | null; title: string; id: string } => {
+    if (!this.book || !this.book.navigation || !this.book.navigation.toc) {
+      return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}` };
+    }
+
+    const toc = this.book.navigation.toc;
+    
+    const findChapterByHref = (items: NavItem[], href: string): NavItem | null => {
+      for (const item of items) {
+        if (item.href === href) {
+          return item;
+        }
+        if (item.subitems && item.subitems.length > 0) {
+          const found = findChapterByHref(item.subitems, href);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+
+    const spine = this.book.spine;
+    if (spine && spine.items && spine.items[index]) {
+      const spineItem = spine.items[index];
+      const chapter = findChapterByHref(toc, spineItem.href);
+      if (chapter) {
+        return { chapter, title: chapter.label, id: chapter.id || `chapter-${index}` };
+      }
+    }
+
+    if (toc[index]) {
+      return { chapter: toc[index], title: toc[index].label, id: toc[index].id || `chapter-${index}` };
+    }
+
+    return { chapter: null, title: `Chapter ${index + 1}`, id: `chapter-${index}` };
+  };
+
+  private getChapterWordCount = (chapterIndex: number): number => {
+    return 1000;
+  };
+
+  private startReadingSession = () => {
+    if (!this.props.bookHash || this.readingSessionStarted) return;
+
+    const bookTitle = this.book?.packaging?.metadata?.title || "Unknown Book";
+    const author = this.book?.packaging?.metadata?.creator || "";
+
+    store.dispatch(startReadingSessionThunk({
+      bookHash: this.props.bookHash,
+      bookTitle,
+      author
+    }));
+
+    this.readingSessionStarted = true;
+    this.chaptersRead = [];
+  };
+
+  private endReadingSession = async () => {
+    if (!this.readingSessionStarted || !this.props.bookHash) return;
+
+    if (this.currentChapterIndex >= 0) {
+      const endTime = Date.now();
+      const duration = endTime - this.currentChapterStartTime;
+      
+      if (duration > 1000) {
+        this.chaptersRead.push({
+          chapterId: this.currentChapterId,
+          chapterTitle: this.currentChapterTitle,
+          chapterIndex: this.currentChapterIndex,
+          startTime: this.currentChapterStartTime,
+          endTime,
+          duration,
+          wordCount: this.getChapterWordCount(this.currentChapterIndex)
+        });
+      }
+    }
+
+    const activeSession = store.getState().readingStats.activeSession;
+    if (activeSession) {
+      await store.dispatch(endReadingSessionThunk({
+        activeSession,
+        chaptersRead: this.chaptersRead,
+        totalWordsInBook: 0
+      }));
+    }
+
+    this.readingSessionStarted = false;
+    this.chaptersRead = [];
+  };
+
+  private handleChapterChange = (newChapterIndex: number) => {
+    if (newChapterIndex === this.currentChapterIndex) return;
+
+    const now = Date.now();
+
+    if (this.currentChapterIndex >= 0) {
+      const duration = now - this.currentChapterStartTime;
+      
+      if (duration > 1000) {
+        this.chaptersRead.push({
+          chapterId: this.currentChapterId,
+          chapterTitle: this.currentChapterTitle,
+          chapterIndex: this.currentChapterIndex,
+          startTime: this.currentChapterStartTime,
+          endTime: now,
+          duration,
+          wordCount: this.getChapterWordCount(this.currentChapterIndex)
+        });
+      }
+    }
+
+    this.currentChapterIndex = newChapterIndex;
+    this.currentChapterStartTime = now;
+
+    const chapterInfo = this.getChapterInfoByIndex(newChapterIndex);
+    this.currentChapterId = chapterInfo.id;
+    this.currentChapterTitle = chapterInfo.title;
+
+    store.dispatch(setCurrentChapter({
+      chapterId: chapterInfo.id,
+      chapterTitle: chapterInfo.title
+    }));
+  };
+
+  private handlePageTurn = (newLocationIndex: number) => {
+    if (newLocationIndex !== this.previousLocationIndex) {
+      store.dispatch(incrementPageTurn());
+      this.previousLocationIndex = newLocationIndex;
+    }
+  };
 
   async componentDidMount(){
     console.log("DID MOUNT")
@@ -159,12 +303,19 @@ class Reader extends React.Component<ReaderProps>{
         this.props.SetLoadState({view:this.props.view, state:LOADSTATE.BOOK_PARSING_COMPLETE})
         break;
       }
+
+      this.startReadingSession();
       
-
+      if (this.rendition) {
+        this.rendition.on("locationChanged", (location: any) => {
+          if (location && location.start) {
+            const chapterIndex = location.start.index;
+            this.handleChapterChange(chapterIndex);
+            this.handlePageTurn(chapterIndex);
+          }
+        });
+      }
       
-
-
-
 
     })
 
@@ -184,8 +335,14 @@ class Reader extends React.Component<ReaderProps>{
   }
 
 
-  componentWillUnmount(){
+  async componentWillUnmount(){
     console.log("UNMOUNTING")
+    
+    if (this.readingSessionStarted) {
+      console.log("Saving reading session before unmount...");
+      await this.endReadingSession();
+    }
+    
     // This handles the edgecase where the locations are loading, but the user exits the page.
     if(this.props.LoadState != LOADSTATE.COMPLETE){
       this.props.SetLoadState({view: this.props.view, state:LOADSTATE.CANCELED})

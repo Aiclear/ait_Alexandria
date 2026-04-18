@@ -4,6 +4,42 @@ import { convertFileSrc } from "@tauri-apps/api/tauri"
 import parser from "@shared/scripts/Parser/parser"
 import epubjs from '@btpf/epubjs'
 
+export interface Group {
+  id: string;
+  name: string;
+  color: string;
+  book_ids: string[];
+  created_at: number;
+}
+
+export const getGroups = async (): Promise<Group[]> => {
+  return await invoke("get_groups")
+}
+
+export const createGroup = async (name: string, color: string): Promise<Group> => {
+  return await invoke("create_group", { name, color })
+}
+
+export const updateGroup = async (groupId: string, name?: string, color?: string): Promise<Group | null> => {
+  return await invoke("update_group", { groupId, name, color })
+}
+
+export const deleteGroup = async (groupId: string): Promise<boolean> => {
+  return await invoke("delete_group", { groupId })
+}
+
+export const addBookToGroup = async (groupId: string, bookHash: string): Promise<boolean> => {
+  return await invoke("add_book_to_group", { groupId, bookHash })
+}
+
+export const removeBookFromGroup = async (groupId: string, bookHash: string): Promise<boolean> => {
+  return await invoke("remove_book_from_group", { groupId, bookHash })
+}
+
+export const getBooksByGroup = async (groupId: string): Promise<string[]> => {
+  return await invoke("get_books_by_group", { groupId })
+}
+
 export const getBookUrlByHash = async (bookHash:string)=>{
   let bookUrl:string = await invoke("get_book_by_hash",{bookHash})
   if(await platform() == "linux"){

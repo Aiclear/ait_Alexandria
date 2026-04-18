@@ -34,3 +34,56 @@
 .optionContainer > svg{
   display:block;
 }
+
+.autoScrollSection{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  margin-top: 20px;
+  padding: 15px;
+  background-color: var(--ui-primary-background);
+  border-radius: 10px;
+}
+
+.autoScrollLabel{
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.smallOption{
+  height: 70px;
+  width: 120px;
+  font-size: 14px;
+}
+
+.speedOptions{
+  display: flex;
+  gap: 10px;
+}
+
+.speedOption{
+  padding: 8px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-primary);
+  opacity: 0.6;
+  background-color: var(--ui-secondary-background);
+  border-radius: 20px;
+  transition: all 0.15s;
+
+  &:hover{
+    opacity: 0.8;
+  }
+  &:active{
+    opacity: 0.5;
+  }
+
+  &.active{
+    opacity: 1;
+    background-color: var(--accent-color, #008DDD);
+    color: white;
+  }
+}

@@ -1,5 +1,6 @@
 import { ThemeType } from "./AppState/globalThemes";
 
+export type AutoScrollSpeed = "slow" | "medium" | "fast";
   
 export interface defaultAppState {
       themes: {[themeName:string]: ThemeType},
@@ -28,6 +29,10 @@ export interface defaultAppState {
           quickbarModal: {visible: boolean, x:number, y:number},
           noteModal: {visible: boolean, x:number, y:number}
         },
+        autoScroll: {
+          active: boolean,
+          speed: AutoScrollSpeed
+        }
       }
     
     }

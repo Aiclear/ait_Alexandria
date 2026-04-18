@@ -34,7 +34,7 @@ import AddFiles from "@resources/feathericons/folder-plus.svg"
 import toast from 'react-hot-toast';
 
 import { platform } from '@tauri-apps/api/os';
-import { importBook, SUPPORTED_FORMATS} from '@shared/scripts/TauriActions'
+import { importBook, SUPPORTED_FORMATS, Group, getGroups, createGroup, addBookToGroup, removeBookFromGroup, deleteGroup } from '@shared/scripts/TauriActions'
 
 let IS_LINUX = false
 interface BookData {
@@ -43,7 +43,8 @@ interface BookData {
   progress: number,
   hash: string,
   cover_url: string,
-  modified: number
+  modified: number,
+  group_id?: string | null
 }
 
 const Home = () =>{
@@ -67,6 +68,11 @@ const Shelf = () =>{
   const sortBy = useAppSelector((state) => state.appState.sortBy)
 
   const [myBooks, setBooks] = useState<BookData[]>([])
+  const [groups, setGroups] = useState<Group[]>([])
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null)
+  const [showGroupCreateModal, setShowGroupCreateModal] = useState(false)
+  const [newGroupName, setNewGroupName] = useState("")
+  const [newGroupColor, setNewGroupColor] = useState("#3b82f6")
 
   const [selectedBooks, setSelectedBooks] = useState<Set<string>>(new Set());
 
@@ -134,6 +140,9 @@ const Shelf = () =>{
         invoke("get_books").then((data)=>{
           setBooks((data as BookData[]))
         })
+        getGroups().then((data)=>{
+          setGroups(data)
+        })
       })
 
 
@@ -141,7 +150,6 @@ const Shelf = () =>{
     }
     
     
-
 
   }, [])
 
@@ -268,6 +276,7 @@ const Shelf = () =>{
 
         {myBooks
           .filter((bookObj)=> bookObj.title.toLowerCase().includes(searchValue.toLowerCase()))
+          .filter((bookObj)=> selectedGroupId === null || bookObj.group_id === selectedGroupId)
           .sort((a, b) =>{
             const typedSortBy = sortBy as keyof typeof a
             if(sortDirection =="ASC"){
@@ -350,6 +359,70 @@ const Shelf = () =>{
                         setSelectedBooks(new Set([...selectedBooks].filter((item)=> item != book.hash)))
                       }} className={styles.bookOptionsReturn}><div>Back</div> <div><RightArrow/></div></div>
                     <div onClick={()=> navigate("/info/" + book.hash)} className={styles.bookOptionsInfo}>Info</div>
+                    
+                    {groups.length > 0 && (
+                      <div style={{padding: "10px", backgroundColor: "var(--background-secondary)", borderBottom: "1px solid var(--text-secondary)"}}>
+                        <div style={{fontSize: "12px", fontWeight: "bold", marginBottom: "8px", color: "var(--text-primary)"}}>Add to Group:</div>
+                        <div style={{display: "flex", flexWrap: "wrap", gap: "5px"}}>
+                          {groups.map((group) => (
+                            <div 
+                              key={group.id}
+                              onClick={(e)=>{
+                                e.stopPropagation();
+                                addBookToGroup(group.id, book.hash).then((success) => {
+                                  if(success) {
+                                    toast.success(`Added to ${group.name}`);
+                                    setSelectedBooks(new Set([]));
+                                    getGroups().then((data)=>{
+                                      setGroups(data)
+                                    });
+                                    invoke("get_books").then((data)=>{
+                                      setBooks((data as BookData[]))
+                                    });
+                                  }
+                                });
+                              }}
+                              style={{
+                                padding: "5px 10px", 
+                                backgroundColor: group.color, 
+                                borderRadius: "4px", 
+                                cursor: "pointer",
+                                color: "white",
+                                fontSize: "12px",
+                                opacity: book.group_id === group.id ? 0.5 : 1
+                              }}
+                            >
+                              {group.name} {book.group_id === group.id ? "(Current)" : ""}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {book.group_id && (
+                      <div 
+                        onClick={(e)=>{
+                          e.stopPropagation();
+                          removeBookFromGroup(book.group_id!, book.hash).then((success) => {
+                            if(success) {
+                              toast.success("Removed from group");
+                              setSelectedBooks(new Set([]));
+                              getGroups().then((data)=>{
+                                setGroups(data)
+                              });
+                              invoke("get_books").then((data)=>{
+                                setBooks((data as BookData[]))
+                              });
+                            }
+                          });
+                        }} 
+                        className={styles.bookOptionsInfo}
+                        style={{backgroundColor: "rgba(255,193,7,0.2)", borderBottom: "1px solid #ffc107", color: "#856404"}}
+                      >
+                        Remove from Group
+                      </div>
+                    )}
+                    
                     <div onClick={()=>{
                       invoke("delete_book",{checksum:book.hash})
                                   
@@ -390,10 +463,108 @@ const Shelf = () =>{
       <div style={!bottomBarActive?{transform:"translateY(110%)"}:{}} className={styles.bottomBar}>
         <div className={styles.bottomBarContainer}>
           <div style={{display:"flex", justifyContent: "space-between",fontSize: "14px", marginBottom:0, color:"var(--text-secondary)", fontWeight:'500'}}>
-            SORT BY
+            SORT BY & GROUPS
             <SortIcon className={styles.optionSortButton}
               style={sortDirection=="ASC"?{transform:"scale(1,-1)"}:{}}
               onClick={()=> dispatch(SetSortSettings({sortDirection:(sortDirection=="ASC"?"DESC":"ASC"), sortBy: sortBy}))}/>
+          </div>
+          
+          <div style={{marginTop: "10px", marginBottom: "10px"}}>
+            <div style={{fontSize: "12px", color: "var(--text-secondary)", marginBottom: "8px"}}>Groups:</div>
+            <div style={{display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "10px"}}>
+              <div 
+                onClick={()=> setSelectedGroupId(null)}
+                style={{
+                  padding: "6px 12px", 
+                  backgroundColor: selectedGroupId === null ? "var(--text-primary)" : "var(--background-secondary)", 
+                  color: selectedGroupId === null ? "var(--background-primary)" : "var(--text-primary)",
+                  borderRadius: "16px", 
+                  cursor: "pointer",
+                  fontSize: "13px",
+                  fontWeight: "500"
+                }}
+              >
+                All Books
+              </div>
+              {groups.map((group) => (
+                <div 
+                  key={group.id}
+                  onClick={()=> setSelectedGroupId(selectedGroupId === group.id ? null : group.id)}
+                  style={{
+                    padding: "6px 12px", 
+                    backgroundColor: selectedGroupId === group.id ? group.color : "var(--background-secondary)", 
+                    color: selectedGroupId === group.id ? "white" : "var(--text-primary)",
+                    borderRadius: "16px", 
+                    cursor: "pointer",
+                    fontSize: "13px",
+                    fontWeight: "500",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "5px"
+                  }}
+                >
+                  {group.name}
+                  <span style={{fontSize: "11px", opacity: 0.7}}>({group.book_ids.length})</span>
+                </div>
+              ))}
+              <div 
+                onClick={()=> setShowGroupCreateModal(true)}
+                style={{
+                  padding: "6px 12px", 
+                  backgroundColor: "var(--background-secondary)", 
+                  color: "var(--text-primary)",
+                  borderRadius: "16px", 
+                  cursor: "pointer",
+                  fontSize: "13px",
+                  fontWeight: "500",
+                  border: "2px dashed var(--text-secondary)"
+                }}
+              >
+                + Create Group
+              </div>
+            </div>
+            
+            {selectedGroupId && (
+              <div style={{padding: "10px", backgroundColor: "var(--background-secondary)", borderRadius: "8px", marginBottom: "10px"}}>
+                <div style={{display: "flex", justifyContent: "space-between", alignItems: "center"}}>
+                  <span style={{fontWeight: "bold"}}>
+                    {groups.find(g => g.id === selectedGroupId)?.name}
+                  </span>
+                  <div style={{display: "flex", gap: "10px"}}>
+                    <div 
+                      onClick={()=>{
+                        const group = groups.find(g => g.id === selectedGroupId);
+                        if(group) {
+                          setNewGroupName(group.name);
+                          setNewGroupColor(group.color);
+                        }
+                      }}
+                      style={{color: "var(--text-secondary)", cursor: "pointer", fontSize: "12px"}}
+                    >
+                      Edit
+                    </div>
+                    <div 
+                      onClick={()=>{
+                        if(confirm("Delete this group? Books in this group will not be deleted.")) {
+                          deleteGroup(selectedGroupId).then((success) => {
+                            if(success) {
+                              toast.success("Group deleted");
+                              setSelectedGroupId(null);
+                              getGroups().then((data)=>{
+                                setGroups(data)
+                              });
+                            }
+                          });
+                        }
+                      }}
+                      style={{color: "red", cursor: "pointer", fontSize: "12px"}}
+                    >
+                      Delete
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
           
           <div className={styles.optionContainer}>
@@ -416,8 +587,125 @@ const Shelf = () =>{
 
 
 
-
       </div>
+      
+      {showGroupCreateModal && (
+        <div 
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            backgroundColor: "rgba(0, 0, 0, 0.5)",
+            display: "flex",
+            justifyContent: "center",
+            alignItems: "center",
+            zIndex: 1000
+          }}
+          onClick={()=> setShowGroupCreateModal(false)}
+        >
+          <div 
+            style={{
+              backgroundColor: "var(--background-primary)",
+              borderRadius: "12px",
+              padding: "24px",
+              minWidth: "350px",
+              maxWidth: "90%",
+              color: "var(--text-primary)"
+            }}
+            onClick={(e)=> e.stopPropagation()}
+          >
+            <h3 style={{marginBottom: "20px", color: "var(--text-primary)"}}>Create New Group</h3>
+            
+            <div style={{marginBottom: "16px"}}>
+              <label style={{display: "block", marginBottom: "8px", fontSize: "14px", color: "var(--text-secondary)"}}>
+                Group Name
+              </label>
+              <input 
+                type="text"
+                value={newGroupName}
+                onChange={(e)=> setNewGroupName(e.target.value)}
+                placeholder="Enter group name"
+                style={{
+                  width: "100%",
+                  padding: "10px 12px",
+                  borderRadius: "8px",
+                  border: "1px solid var(--background-secondary)",
+                  backgroundColor: "var(--background-secondary)",
+                  color: "var(--text-primary)",
+                  fontSize: "14px",
+                  boxSizing: "border-box"
+                }}
+              />
+            </div>
+            
+            <div style={{marginBottom: "24px"}}>
+              <label style={{display: "block", marginBottom: "8px", fontSize: "14px", color: "var(--text-secondary)"}}>
+                Color
+              </label>
+              <div style={{display: "flex", gap: "10px", flexWrap: "wrap"}}>
+                {["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#06b6d4", "#6b7280"].map((color) => (
+                  <div 
+                    key={color}
+                    onClick={()=> setNewGroupColor(color)}
+                    style={{
+                      width: "32px",
+                      height: "32px",
+                      backgroundColor: color,
+                      borderRadius: "50%",
+                      cursor: "pointer",
+                      border: newGroupColor === color ? "3px solid var(--text-primary)" : "3px solid transparent",
+                      boxSizing: "border-box"
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+            
+            <div style={{display: "flex", gap: "12px", justifyContent: "flex-end"}}>
+              <div 
+                onClick={()=> setShowGroupCreateModal(false)}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: "8px",
+                  backgroundColor: "var(--background-secondary)",
+                  color: "var(--text-primary)",
+                  cursor: "pointer",
+                  fontWeight: "500"
+                }}
+              >
+                Cancel
+              </div>
+              <div 
+                onClick={()=>{
+                  if(newGroupName.trim()) {
+                    createGroup(newGroupName.trim(), newGroupColor).then((group) => {
+                      toast.success(`Group "${group.name}" created`);
+                      setShowGroupCreateModal(false);
+                      setNewGroupName("");
+                      setNewGroupColor("#3b82f6");
+                      getGroups().then((data)=>{
+                        setGroups(data)
+                      });
+                    });
+                  }
+                }}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: "8px",
+                  backgroundColor: newGroupColor,
+                  color: "white",
+                  cursor: "pointer",
+                  fontWeight: "500"
+                }}
+              >
+                Create
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
 
   )
